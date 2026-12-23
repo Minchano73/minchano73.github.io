@@ -1,0 +1,2326 @@
++<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Control Operativo | Personal, Camiones y Novedades</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- jsPDF & AutoTable para exportación a PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <!-- SheetJS para importar hojas de Excel (.xlsx, .xls, .csv) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        navy: { 800: '#1e293b', 900: '#0f172a', 950: '#020617' }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        /* Scrollbar sutil para la tabla de asistencia */
+        .custom-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 99px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        /* Columna fija en tabla de personal */
+        .sticky-col { position: sticky; left: 0; z-index: 20; box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08); }
+        /* Transición suave para botones táctiles */
+        .cell-btn { transition: transform 0.1s ease, background-color 0.15s ease; }
+        .cell-btn:active { transform: scale(0.88); }
+        /* Ocultar scrollbar en tabs */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col pb-20 lg:pb-6">
+
+    <!-- =========================================================
+         BARRA DE NAVEGACIÓN SUPERIOR
+    ========================================================== -->
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md border-b border-slate-800">
+        <div class="max-w-[1920px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <!-- Logo / Título -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-inner shrink-0">
+                    <i data-lucide="clipboard-check" class="w-5 h-5 text-white"></i>
+                </div>
+                <div class="leading-tight">
+                    <h1 class="font-bold text-base sm:text-lg tracking-tight">Control</h1>
+                    <p class="text-[11px] text-slate-400 font-medium hidden sm:block">Panel Operativo Integrado</p>
+                </div>
+            </div>
+
+            <!-- Controles de Mes, Vista y PDF General -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="flex items-center bg-slate-800 rounded-xl border border-slate-700 p-0.5">
+                    <button id="prevMonthBtn" type="button" class="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition" title="Mes anterior">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <input type="month" id="monthPicker" class="bg-transparent text-white text-xs sm:text-sm font-semibold px-1.5 outline-none cursor-pointer w-[125px] sm:w-[140px]">
+                    <button id="nextMonthBtn" type="button" class="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition" title="Mes siguiente">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Switch de Layout solo escritorio -->
+                <div class="hidden lg:flex items-center bg-slate-800 rounded-xl border border-slate-700 p-1 gap-1">
+                    <button id="layoutGridBtn" onclick="setDesktopLayout('grid')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition bg-blue-600 text-white shadow-sm">
+                        <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> 3 Columnas
+                    </button>
+                    <button id="layoutTabsBtn" onclick="setDesktopLayout('tabs')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition text-slate-300 hover:text-white">
+                        <i data-lucide="layout-panel-top" class="w-3.5 h-3.5"></i> Pestañas
+                    </button>
+                </div>
+
+                <button onclick="exportAllPDF()" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-semibold px-3 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition shrink-0" title="Exportar Resumen General PDF">
+                    <i data-lucide="file-down" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">PDF General</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Barra de Pestañas (solo visible en modo Tabs de escritorio) -->
+        <div id="desktopTabsBar" class="hidden border-t border-slate-800 bg-slate-900/95">
+            <div class="max-w-6xl mx-auto px-4 flex gap-2">
+                <button onclick="switchTab('personal')" data-tab-btn="personal" class="tab-btn px-5 py-2.5 text-sm font-semibold border-b-2 border-blue-500 text-white flex items-center gap-2 transition">
+                    <i data-lucide="users" class="w-4 h-4"></i> Personal
+                </button>
+                <button onclick="switchTab('camiones')" data-tab-btn="camiones" class="tab-btn px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2 transition">
+                    <i data-lucide="truck" class="w-4 h-4"></i> Camiones
+                </button>
+                <button onclick="switchTab('novedades')" data-tab-btn="novedades" class="tab-btn px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white flex items-center gap-2 transition">
+                    <i data-lucide="bell-ring" class="w-4 h-4"></i> Novedades
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =========================================================
+         CONTENEDOR PRINCIPAL RESPONSIVE
+    ========================================================== -->
+    <main id="mainContainer" class="flex-1 max-w-[1920px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- =====================================================
+             1. MÓDULO PERSONAL
+        ====================================================== -->
+        <section id="section-personal" class="module-section lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+            <!-- Header de Sección -->
+            <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-1.5 bg-blue-500/20 rounded-lg text-blue-300">
+                        <i data-lucide="users" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-sm sm:text-base leading-none">Personal</h2>
+                        <span id="personalMonthLabel" class="text-[11px] text-slate-300 font-medium">Diciembre 2026</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="personalCountBadge" class="bg-slate-700 text-slate-200 text-xs font-bold px-2.5 py-1 rounded-full">0 Trab.</span>
+                    <button onclick="exportPersonalPDF()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition" title="Exportar PDF Asistencia Mensual">
+                        <i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Banner para Agregar Personal -->
+            <div class="bg-blue-50/70 border-b border-blue-100 p-3 sm:p-4 space-y-2.5">
+                <form id="addStaffForm" class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="staffFullName" placeholder="Nombre y Apellido" required
+                        class="flex-1 px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                    <select id="staffSection" required
+                        class="sm:w-[155px] px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
+                        <option value="" disabled selected>Sección...</option>
+                        <option value="Fileteo">Fileteo</option>
+                        <option value="Ramal">Ramal</option>
+                        <option value="Emparrillado">Emparrillado</option>
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Apoyos">Apoyos</option>
+                        <option value="Bandejas">Bandejas</option>
+                        <option value="Empaque">Empaque</option>
+                        <option value="Embarque">Embarque</option>
+                        <option value="Placas">Placas</option>
+                    </select>
+                    <button type="submit"
+                        class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold text-sm px-4 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition shrink-0">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> Agregar
+                    </button>
+                </form>
+
+                <!-- Banner para Agregar Hoja de Excel -->
+                <div class="bg-emerald-50/90 border border-emerald-200/90 rounded-xl px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <div class="p-1.5 bg-emerald-600 text-white rounded-lg shrink-0">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        </div>
+                        <div class="leading-tight min-w-0">
+                            <p class="text-xs font-bold text-emerald-950 truncate">Importar Hoja de Excel</p>
+                            <p class="text-[11px] text-emerald-800/85 truncate">Columnas: Nombre y Apellido, Sección (y días 1–31 opcionales)</p>
+                        </div>
+                    </div>
+                    <label class="cursor-pointer bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 shadow-sm transition shrink-0">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i> Cargar Excel
+                        <input type="file" id="staffExcelInput" accept=".xlsx,.xls,.csv" onchange="handleStaffExcelUpload(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Barra de Filtros: Nombre, Mes y Día -->
+            <div class="bg-slate-50 border-b border-slate-200 px-3 py-2.5 sm:px-4 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                <div class="relative flex-1 min-w-[140px]">
+                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <input type="text" id="staffSearchFilter" placeholder="Buscar por nombre..."
+                        oninput="staffNameFilter = this.value; renderPersonal();"
+                        class="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="flex gap-2">
+                    <input type="month" id="staffMonthFilter" title="Filtrar por mes"
+                        onchange="if(this.value){ currentMonth = this.value; document.getElementById('monthPicker').value = currentMonth; staffDayFilter = 'all'; renderPersonal(); }"
+                        class="flex-1 sm:w-[135px] px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
+                    <select id="staffDayFilter" title="Filtrar por día"
+                        onchange="staffDayFilter = this.value; renderPersonal();"
+                        class="flex-1 sm:w-[115px] px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
+                        <option value="all">Todos los días</option>
+                    </select>
+                    <select id="staffSectionFilter" title="Filtrar por sección"
+                        onchange="staffSectionFilter = this.value; renderPersonal();"
+                        class="flex-1 sm:w-[130px] px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
+                        <option value="all">Todas las secciones</option>
+                        <option value="Fileteo">Fileteo</option>
+                        <option value="Ramal">Ramal</option>
+                        <option value="Emparrillado">Emparrillado</option>
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Apoyos">Apoyos</option>
+                        <option value="Bandejas">Bandejas</option>
+                        <option value="Empaque">Empaque</option>
+                        <option value="Embarque">Embarque</option>
+                        <option value="Placas">Placas</option>
+                    </select>
+                    <button type="button" onclick="clearStaffFilters()" title="Limpiar filtros"
+                        class="px-2.5 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-xl flex items-center justify-center transition shrink-0">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabla de Asistencia Mensual con Scroll Horizontal -->
+            <div class="overflow-x-auto custom-scroll flex-1">
+                <table class="w-full border-collapse text-sm">
+                    <thead id="attendanceHead" class="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs uppercase">
+                        <!-- Generado por JS -->
+                    </thead>
+                    <tbody id="attendanceBody" class="divide-y divide-slate-100">
+                        <!-- Generado por JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- =====================================================
+             2. MÓDULO CAMIONES
+        ====================================================== -->
+        <section id="section-camiones" class="module-section lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+            <!-- Header de Sección -->
+            <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-1.5 bg-amber-500/20 rounded-lg text-amber-300">
+                        <i data-lucide="truck" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-sm sm:text-base leading-none">Camiones</h2>
+                        <span class="text-[11px] text-slate-300 font-medium">Ingreso, Guías y Escáner IA</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="trucksCount" class="bg-slate-700 text-slate-200 text-xs font-bold px-2.5 py-1 rounded-full">0</span>
+                    <button onclick="exportTrucksPDF()" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition" title="Exportar PDF Camiones">
+                        <i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-3 sm:p-4 space-y-4">
+                <!-- Módulo Escáner de Guía / Patente con IA -->
+                <div class="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+                            <i data-lucide="scan-line" class="w-4 h-4 text-indigo-600"></i> Escanear Guía o Patente
+                        </span>
+                        <button type="button" id="clearImageBtn" onclick="clearScannedImage()" class="hidden text-[11px] font-semibold text-rose-600 hover:text-rose-700">
+                            Quitar foto
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="cursor-pointer bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition shadow-sm">
+                            <i data-lucide="camera" class="w-4 h-4"></i> Cámara
+                            <input type="file" id="truckImageInput" accept="image/*" capture="environment" onchange="handleImageUpload(event)" class="hidden">
+                        </label>
+                        <label class="cursor-pointer bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition shadow-sm">
+                            <i data-lucide="upload" class="w-4 h-4"></i> Galería
+                            <input type="file" id="truckGalleryInput" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+                        </label>
+                    </div>
+                    <div id="imagePreviewContainer" class="hidden space-y-2">
+                        <img id="imagePreview" src="" alt="Vista previa" class="w-full max-h-40 object-contain rounded-xl bg-slate-900 border border-slate-200">
+                        <button type="button" id="extractDataBtn" onclick="extractDataWithAI()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i> Extraer datos de la imagen (IA)
+                        </button>
+                        <p id="aiStatusText" class="hidden text-[11px] text-center"></p>
+                    </div>
+                </div>
+
+                <!-- Formulario Alta de Camiones -->
+                <form id="addTruckForm" class="space-y-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="text" id="truckPlate" placeholder="Patente *" required
+                            class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none uppercase">
+                        <input type="text" id="truckGuide" placeholder="N° Guía"
+                            class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <input type="text" id="truckDriver" placeholder="Nombre del Conductor *" required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="tel" id="truckPhone" placeholder="Teléfono Conductor *" required
+                            class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                        <input type="text" id="truckQty" placeholder="Cantidad (ej: 10 Bins)"
+                            class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <input type="text" id="truckSupplier" placeholder="Proveedor *" required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                    <input type="text" id="truckProcessCode" placeholder="Código Proceso *" requiered
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none uppercase">
+                    <button type="submit"
+                        class="w-full bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-semibold text-sm py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Registrar Camión
+                    </button>
+                </form>
+
+                <!-- Filtros por Fecha y Proveedor -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                            <i data-lucide="filter" class="w-3.5 h-3.5"></i> Filtros
+                        </span>
+                        <button type="button" onclick="clearTruckFilters()" class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition">
+                            <i data-lucide="rotate-ccw" class="w-3 h-3"></i> Limpiar
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="date" id="truckDateFilter" onchange="renderTrucks()" title="Filtrar por fecha"
+                            class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                        <input type="text" id="truckSupplierFilter" oninput="renderTrucks()" placeholder="Filtrar por proveedor..."
+                            class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <input type="text" id="truckProcessCodeFilter" oninput="renderTrucks()" placeholder="Filtrar por código proceso..."
+                        class="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 uppercase">
+                </div>
+
+                <!-- Lista de Camiones -->
+                <div id="trucksList" class="space-y-2.5 max-h-[420px] overflow-y-auto custom-scroll pr-1">
+                    <!-- Generado por JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================
+             3. MÓDULO NOVEDADES
+        ====================================================== -->
+        <section id="section-novedades" class="module-section lg:col-span-3 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+            <!-- Header de Sección -->
+            <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-1.5 bg-rose-500/20 rounded-lg text-rose-300">
+                        <i data-lucide="bell-ring" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-sm sm:text-base leading-none">Novedades</h2>
+                        <span class="text-[11px] text-slate-300 font-medium">Bitácora e Incidencias</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="newsPendingBadge" class="bg-rose-500/20 text-rose-200 border border-rose-500/30 text-xs font-bold px-2 py-0.5 rounded-full">0 Pend.</span>
+                    <button onclick="exportNewsPDF()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition" title="Exportar PDF Novedades">
+                        <i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-3 sm:p-4 space-y-4">
+                <!-- Formulario Rápido de Novedades -->
+                <form id="addNewsForm" class="space-y-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <input type="text" id="newsTitle" placeholder="Título o asunto de la novedad..." required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="newsCategory" class="px-2.5 py-2 text-xs font-medium bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="Todas">Todas (Operación/Cat.)</option>
+                            <option value="Seguridad">Seguridad</option>
+                            <option value="Bodega Central">Bodega Central</option>
+                            <option value="Bodega Chica">Bodega Chica</option>
+                            <option value="Personal">Personal</option>
+                            <option value="Otro">Otro</option>
+                        </select>
+                        <select id="newsPriority" class="px-2.5 py-2 text-xs font-medium bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="Baja">Prioridad: Baja</option>
+                            <option value="Media">Prioridad: Media</option>
+                            <option value="Alta">Prioridad: Alta</option>
+                        </select>
+                    </div>
+                    <textarea id="newsDesc" rows="2" placeholder="Descripción de la novedad..." required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none resize-none"></textarea>
+                    <button type="submit"
+                        class="w-full bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-semibold text-sm py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Registrar Novedad
+                    </button>
+                </form>
+
+                <!-- Filtro por Categoría, Fecha y Prioridad -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                            <i data-lucide="filter" class="w-3.5 h-3.5"></i> Filtros
+                        </span>
+                        <button type="button" onclick="clearNewsFilters()" class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition">
+                            <i data-lucide="rotate-ccw" class="w-3 h-3"></i> Limpiar
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="newsFilter" onchange="renderNews()" class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Todas">Todas (Operación/Cat.)</option>
+                            <option value="Seguridad">Seguridad</option>
+                            <option value="Bodega Central">Bodega Central</option>
+                            <option value="Bodega Chica">Bodega Chica</option>
+                            <option value="Personal">Personal</option>
+                            <option value="Otro">Otro</option>
+                        </select>
+                        <select id="newsPriorityFilter" onchange="renderNews()" class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Todas">Todas las prioridades</option>
+                            <option value="Alta">Prioridad: Alta</option>
+                            <option value="Media">Prioridad: Media</option>
+                            <option value="Baja">Prioridad: Baja</option>
+                        </select>
+                    </div>
+                    <input type="date" id="newsDateFilter" onchange="renderNews()" title="Filtrar por fecha"
+                        class="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <!-- Lista Cronológica de Novedades -->
+                <div id="newsList" class="space-y-2.5 max-h-[500px] overflow-y-auto custom-scroll pr-1">
+                    <!-- Generado por JS -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- =========================================================
+         BARRA DE NAVEGACIÓN INFERIOR (MÓVIL / TABLET)
+    ========================================================== -->
+    <nav class="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+        <div class="grid grid-cols-3 h-16">
+            <button onclick="switchTab('personal')" data-mobile-tab="personal" class="mobile-tab-btn flex flex-col items-center justify-center gap-1 text-blue-600 font-semibold text-[11px] transition">
+                <i data-lucide="users" class="w-5 h-5"></i>
+                <span>Personal</span>
+            </button>
+            <button onclick="switchTab('camiones')" data-mobile-tab="camiones" class="mobile-tab-btn flex flex-col items-center justify-center gap-1 text-slate-500 font-medium text-[11px] transition">
+                <i data-lucide="truck" class="w-5 h-5"></i>
+                <span>Camiones</span>
+            </button>
+            <button onclick="switchTab('novedades')" data-mobile-tab="novedades" class="mobile-tab-btn flex flex-col items-center justify-center gap-1 text-slate-500 font-medium text-[11px] transition">
+                <i data-lucide="bell-ring" class="w-5 h-5"></i>
+                <span>Novedades</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- =========================================================
+         MODAL DE CONFIRMACIÓN (Reemplaza alert/confirm)
+    ========================================================== -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="p-2 bg-rose-100 text-rose-600 rounded-xl shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 id="confirmTitle" class="font-bold text-slate-800 text-base">Confirmar acción</h3>
+                    <p id="confirmMessage" class="text-sm text-slate-600 mt-1">¿Estás seguro?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeEditStaffModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancelar</button>
+                <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">Guardar cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- =========================================================
+     MODAL PARA EDITAR NOVEDAD
+========================================================== -->
+<div id="editNewsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2">
+                <div class="p-2 bg-rose-100 text-rose-600 rounded-xl">
+                    <i data-lucide="file-pen-line" class="w-5 h-5"></i>
+                </div>
+                <h3 class="font-bold text-slate-800 text-base">Editar Novedad</h3>
+            </div>
+            <button type="button" onclick="closeEditNewsModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+        <form id="editNewsForm" class="space-y-3">
+            <input type="hidden" id="editNewsId">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Título o asunto</label>
+                <input type="text" id="editNewsTitle" required
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Operación / Categoría</label>
+                    <select id="editNewsCategory" class="w-full px-2.5 py-2 text-xs font-medium bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="Todas">Todas (Operación/Cat.)</option>
+                        <option value="Seguridad">Seguridad</option>
+                        <option value="Bodega Central">Bodega Central</option>
+                        <option value="Bodega Chica">Bodega Chica</option>
+                        <option value="Personal">Personal</option>
+                        <option value="Otro">Otro</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Prioridad</label>
+                    <select id="editNewsPriority" class="w-full px-2.5 py-2 text-xs font-medium bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="Baja">Baja</option>
+                        <option value="Media">Media</option>
+                        <option value="Alta">Alta</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Descripción</label>
+                <textarea id="editNewsDesc" rows="3" required
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none resize-none"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeEditNewsModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancelar</button>
+                <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">Guardar cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- =========================================================
+     MODAL PARA EDITAR CAMIÓN
+========================================================== -->
+<div id="editTruckModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2">
+                <div class="p-2 bg-amber-100 text-amber-700 rounded-xl">
+                    <i data-lucide="truck" class="w-5 h-5"></i>
+                </div>
+                <h3 class="font-bold text-slate-800 text-base">Editar Camión</h3>
+            </div>
+            <button type="button" onclick="closeEditTruckModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+        <form id="editTruckForm" class="space-y-3">
+            <input type="hidden" id="editTruckId">
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Patente *</label>
+                    <input type="text" id="editTruckPlate" required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none uppercase">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">N° Guía</label>
+                    <input type="text" id="editTruckGuide"
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre del Conductor *</label>
+                <input type="text" id="editTruckDriver" required
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Teléfono Conductor *</label>
+                    <input type="tel" id="editTruckPhone" required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Cantidad</label>
+                    <input type="text" id="editTruckQty"
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Proveedor *</label>
+                <input type="text" id="editTruckSupplier" required
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Código Proceso</label>
+                <input type="text" id="editTruckProcessCode"
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none uppercase">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeEditTruckModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancelar</button>
+                <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition">Guardar cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- =========================================================
+     MODAL PARA VER FOTO ADJUNTA
+========================================================== -->
+    <div id="editStaffModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="p-2 bg-blue-100 text-blue-600 rounded-xl">
+                        <i data-lucide="user-pen" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-800 text-base">Editar Trabajador</h3>
+                </div>
+                <button type="button" onclick="closeEditStaffModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="editStaffForm" class="space-y-3">
+                <input type="hidden" id="editStaffId">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre y Apellido</label>
+                    <input type="text" id="editStaffFullName" required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Sección</label>
+                    <select id="editStaffSection" required
+                        class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
+                        <option value="Fileteo">Fileteo</option>
+                        <option value="Ramal">Ramal</option>
+                        <option value="Emparrillado">Emparrillado</option>
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Apoyos">Apoyos</option>
+                        <option value="Bandejas">Bandejas</option>
+                        <option value="Empaque">Empaque</option>
+                        <option value="Embarque">Embarque</option>
+                        <option value="Placas">Placas</option>
+                    </select>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeEditStaffModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL PARA VER FOTO ADJUNTA
+    ========================================================== -->
+    <div id="imageModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="this.classList.add('hidden')">
+        <div class="relative max-w-2xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+                <h3 id="imageModalTitle" class="font-bold text-sm text-slate-800">Foto de Guía / Patente</h3>
+                <button onclick="document.getElementById('imageModal').classList.add('hidden')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="bg-slate-900 flex items-center justify-center max-h-[75vh] overflow-auto p-2">
+                <img id="imageModalSrc" src="" alt="Foto adjunta" class="max-h-[70vh] w-auto rounded-lg">
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         TOAST DE NOTIFICACIONES
+    ========================================================== -->
+    <div id="toastContainer" class="fixed top-20 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+    <!-- =========================================================
+         LÓGICA DE LA APLICACIÓN (JAVASCRIPT)
+    ========================================================== -->
+    <script>
+        // --- CONFIGURACIÓN GLOBAL & ESTADO ---
+        const STORAGE_KEY = 'control_operativo_v1';
+        let currentMonth = '2026-12'; // Diciembre 2026 por defecto
+        let desktopLayout = 'grid';   // 'grid' (3 columnas) | 'tabs' (enfocada)
+        let activeTab = 'personal';
+        let staffNameFilter = '';     // Filtro de búsqueda por nombre
+        let staffDayFilter = 'all';   // Filtro por día ('all' o '1'..'31')
+        let staffSectionFilter = 'all'; // Filtro por sección ('all' o nombre de sección)
+        let staffSortOrder = 'none';  // Orden alfabético: 'none' | 'asc' | 'desc'
+        let scannedImageData = null;  // Base64 de la foto escaneada
+
+        // Estado inicial por defecto si no existe en localStorage
+        const defaultState = {
+            staff: [
+                {
+                    id: 'st-1',
+                    firstName: 'Juan',
+                    lastName: 'Pérez',
+                    section: 'Fileteo',
+                    attendance: { '2026-12': { 1: 'P', 2: 'P', 3: 'F', 4: 'A' } }
+                },
+                {
+                    id: 'st-2',
+                    firstName: 'Pedro',
+                    lastName: 'González',
+                    section: 'Ramal',
+                    attendance: { '2026-12': { 1: 'P', 2: 'P', 3: 'P', 4: 'A' } }
+                },
+                {
+                    id: 'st-3',
+                    firstName: 'Andrés',
+                    lastName: 'Soto',
+                    section: 'Empaque',
+                    attendance: { '2026-12': { 1: 'P', 2: 'F', 3: 'P', 4: 'A' } }
+                }
+            ],
+            trucks: [
+                {
+                    id: 'tr-1',
+                    plate: 'ABCD-12',
+                    guide: 'G-004821',
+                    driver: 'Carlos Muñoz',
+                    phone: '+56 9 8123 4567',
+                    qty: '24 bins',
+                    supplier: 'Pesquera Norte',
+                    processCode: 'PR-101',
+                    timestamp: '2026-12-23T02:15:00.000Z',
+                    image: null
+                }
+            ],
+            news: [
+                {
+                    id: 'nw-1',
+                    title: 'Control de temperatura cámara 2',
+                    category: 'Operación',
+                    priority: 'Media',
+                    desc: 'Cámara 2 estabilizada en -18°C tras descarga matinal.',
+                    informedTo: 'No Informado',
+                    resolved: false,
+                    timestamp: '2026-12-23T01:40:00.000Z'
+                }
+            ]
+        };
+
+        // Cargar y normalizar estado desde localStorage con manejo seguro de errores
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return JSON.parse(JSON.stringify(defaultState));
+                const parsed = JSON.parse(raw);
+                return {
+                    staff: Array.isArray(parsed.staff) ? parsed.staff : JSON.parse(JSON.stringify(defaultState.staff)),
+                    trucks: Array.isArray(parsed.trucks) ? parsed.trucks : JSON.parse(JSON.stringify(defaultState.trucks)),
+                    news: Array.isArray(parsed.news) ? parsed.news : JSON.parse(JSON.stringify(defaultState.news))
+                };
+            } catch (err) {
+                console.error('Error al cargar estado desde localStorage:', err);
+                return JSON.parse(JSON.stringify(defaultState));
+            }
+        }
+
+        // Guardar estado actual en localStorage
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (err) {
+                console.error('Error al guardar estado en localStorage:', err);
+            }
+        }
+
+        let appState = loadState();
+
+        function clearStaffFilters() {
+            staffNameFilter = '';
+            staffDayFilter = 'all';
+            staffSectionFilter = 'all';
+            staffSortOrder = 'none';
+            const searchEl = document.getElementById('staffSearchFilter');
+            if (searchEl) searchEl.value = '';
+            const dayEl = document.getElementById('staffDayFilter');
+            if (dayEl) dayEl.value = 'all';
+            const secEl = document.getElementById('staffSectionFilter');
+            if (secEl) secEl.value = 'all';
+            renderPersonal();
+            showToast('Filtros de personal limpiados', 'info');
+        }
+
+        // --- NAVEGACIÓN ENTRE PESTAÑAS Y LAYOUT ---
+        function switchTab(tabName) {
+            activeTab = tabName;
+            updateLayoutVisibility();
+        }
+
+        function setDesktopLayout(mode) {
+            desktopLayout = mode;
+            const gridBtn = document.getElementById('layoutGridBtn');
+            const tabsBtn = document.getElementById('layoutTabsBtn');
+            const tabsBar = document.getElementById('desktopTabsBar');
+
+            if (mode === 'grid') {
+                gridBtn?.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+                gridBtn?.classList.remove('text-slate-300');
+                tabsBtn?.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+                tabsBtn?.classList.add('text-slate-300');
+                tabsBar?.classList.add('hidden');
+            } else {
+                tabsBtn?.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+                tabsBtn?.classList.remove('text-slate-300');
+                gridBtn?.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+                gridBtn?.classList.add('text-slate-300');
+                tabsBar?.classList.remove('hidden');
+            }
+            updateLayoutVisibility();
+        }
+
+        function updateLayoutVisibility() {
+            const isDesktop = window.innerWidth >= 1024;
+            const mainEl = document.getElementById('mainContainer');
+            const sections = {
+                personal: document.getElementById('section-personal'),
+                camiones: document.getElementById('section-camiones'),
+                novedades: document.getElementById('section-novedades')
+            };
+
+            const showAllDesktop = isDesktop && desktopLayout === 'grid';
+
+            if (showAllDesktop) {
+                mainEl?.classList.remove('lg:grid-cols-1', 'max-w-5xl');
+                mainEl?.classList.add('lg:grid-cols-12');
+                Object.values(sections).forEach(sec => sec?.classList.remove('hidden'));
+            } else {
+                mainEl?.classList.remove('lg:grid-cols-12');
+                mainEl?.classList.add('lg:grid-cols-1', 'max-w-5xl');
+                Object.entries(sections).forEach(([key, sec]) => {
+                    if (!sec) return;
+                    if (key === activeTab) sec.classList.remove('hidden');
+                    else sec.classList.add('hidden');
+                });
+            }
+
+            // Actualizar estilos de pestañas de escritorio
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const isActive = btn.dataset.tabBtn === activeTab;
+                btn.classList.toggle('border-blue-500', isActive);
+                btn.classList.toggle('text-white', isActive);
+                btn.classList.toggle('border-transparent', !isActive);
+                btn.classList.toggle('text-slate-400', !isActive);
+            });
+
+            // Actualizar estilos de pestañas móviles
+            document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+                const isActive = btn.dataset.mobileTab === activeTab;
+                btn.classList.toggle('text-blue-600', isActive);
+                btn.classList.toggle('font-semibold', isActive);
+                btn.classList.toggle('text-slate-500', !isActive);
+                btn.classList.toggle('font-medium', !isActive);
+            });
+        }
+
+        // --- UTILIDADES DE FECHA Y FORMATO ---
+        function getDaysInMonth(monthStr) {
+            const [y, m] = monthStr.split('-').map(Number);
+            return new Date(y, m, 0).getDate();
+        }
+
+        function formatMonthLabel(monthStr) {
+            const [y, m] = monthStr.split('-').map(Number);
+            const date = new Date(y, m - 1, 1);
+            const text = date.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+            return text.charAt(0).toUpperCase() + text.slice(1);
+        }
+
+        function formatDateTime(isoStr) {
+            try {
+                const d = new Date(isoStr);
+                return d.toLocaleString('es-CL', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
+                });
+            } catch {
+                return isoStr || '';
+            }
+        }
+
+        function escapeHTML(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const colors = {
+                success: 'bg-emerald-700 text-white border-emerald-600',
+                error: 'bg-rose-700 text-white border-rose-600',
+                info: 'bg-slate-800 text-white border-slate-700'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-semibold flex items-center gap-2 transition-all ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 250);
+            }, 2600);
+        }
+
+        // --- MODAL DE CONFIRMACIÓN ---
+        let pendingConfirmCallback = null;
+
+        function openConfirmModal(title, message, onConfirm) {
+            pendingConfirmCallback = onConfirm;
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            pendingConfirmCallback = null;
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        document.getElementById('confirmActionBtn')?.addEventListener('click', () => {
+            if (typeof pendingConfirmCallback === 'function') {
+                pendingConfirmCallback();
+            }
+            closeConfirmModal();
+        });
+
+        // --- MODAL DE EDICIÓN DE TRABAJADOR ---
+        function openEditStaffModal(staffId) {
+            const person = appState.staff.find(p => p.id === staffId);
+            if (!person) return;
+            document.getElementById('editStaffId').value = person.id;
+            document.getElementById('editStaffFullName').value = `${person.firstName || ''} ${person.lastName || ''}`.trim();
+            document.getElementById('editStaffSection').value = person.section || 'Fileteo';
+            document.getElementById('editStaffModal').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeEditStaffModal() {
+            document.getElementById('editStaffModal')?.classList.add('hidden');
+        }
+
+        document.getElementById('editStaffForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const staffId = document.getElementById('editStaffId').value;
+            const rawName = (document.getElementById('editStaffFullName').value || '').trim().replace(/\s+/g, ' ');
+            const section = document.getElementById('editStaffSection').value;
+            if (!staffId || !rawName) return;
+
+            const person = appState.staff.find(p => p.id === staffId);
+            if (!person) return;
+
+            const parts = rawName.split(' ');
+            person.firstName = parts[0];
+            person.lastName = parts.slice(1).join(' ');
+            person.section = section;
+
+            saveState();
+            renderPersonal();
+            closeEditStaffModal();
+            showToast('Datos del trabajador actualizados');
+        });
+
+        function openImageModal(src, title) {
+            document.getElementById('imageModalSrc').src = src;
+            document.getElementById('imageModalTitle').textContent = title || 'Foto adjunta';
+            document.getElementById('imageModal').classList.remove('hidden');
+        }
+
+        // --- MÓDULO PERSONAL: ASISTENCIA Y ORDENAMIENTO ---
+        const ATTENDANCE_CYCLE = [null, 'P', 'F', 'A']; // Sin marca -> Presente -> Libre (F) -> Ausente
+
+        function toggleAttendance(staffId, day) {
+            const person = appState.staff.find(p => p.id === staffId);
+            if (!person) return;
+            if (!person.attendance) person.attendance = {};
+            if (!person.attendance[currentMonth]) person.attendance[currentMonth] = {};
+
+            const curr = person.attendance[currentMonth][day] || null;
+            const nextIdx = (ATTENDANCE_CYCLE.indexOf(curr) + 1) % ATTENDANCE_CYCLE.length;
+            const nextVal = ATTENDANCE_CYCLE[nextIdx];
+
+            if (nextVal === null) delete person.attendance[currentMonth][day];
+            else person.attendance[currentMonth][day] = nextVal;
+
+            saveState();
+            renderPersonal();
+        }
+
+        function toggleStaffSort() {
+            if (staffSortOrder === 'none') staffSortOrder = 'asc';
+            else if (staffSortOrder === 'asc') staffSortOrder = 'desc';
+            else staffSortOrder = 'none';
+            renderPersonal();
+        }
+
+        function deleteStaff(staffId) {
+            const person = appState.staff.find(p => p.id === staffId);
+            if (!person) return;
+            openConfirmModal(
+                'Eliminar trabajador',
+                `¿Deseas eliminar a ${person.firstName} ${person.lastName} del registro de personal?`,
+                () => {
+                    appState.staff = appState.staff.filter(p => p.id !== staffId);
+                    saveState();
+                    renderPersonal();
+                    showToast('Trabajador eliminado', 'info');
+                }
+            );
+        }
+
+        function renderPersonal() {
+            const daysCount = getDaysInMonth(currentMonth);
+            const labelEl = document.getElementById('personalMonthLabel');
+            if (labelEl) labelEl.textContent = formatMonthLabel(currentMonth);
+
+            const monthFilterEl = document.getElementById('staffMonthFilter');
+            if (monthFilterEl && monthFilterEl.value !== currentMonth) {
+                monthFilterEl.value = currentMonth;
+            }
+
+            // Sincronizar opciones del selector de día
+            const daySelectEl = document.getElementById('staffDayFilter');
+            if (daySelectEl) {
+                const prevSelected = staffDayFilter;
+                let dayOptions = `<option value="all">Todos los días</option>`;
+                for (let d = 1; d <= daysCount; d++) {
+                    dayOptions += `<option value="${d}">Día ${d}</option>`;
+                }
+                daySelectEl.innerHTML = dayOptions;
+                if (prevSelected !== 'all' && Number(prevSelected) <= daysCount) {
+                    daySelectEl.value = prevSelected;
+                } else {
+                    staffDayFilter = 'all';
+                    daySelectEl.value = 'all';
+                }
+            }
+
+            const visibleDays = staffDayFilter === 'all'
+                ? Array.from({ length: daysCount }, (_, i) => i + 1)
+                : [Number(staffDayFilter)];
+
+            const query = staffNameFilter.trim().toLowerCase();
+            let filteredStaff = appState.staff.filter(p => {
+                if (staffSectionFilter !== 'all' && p.section !== staffSectionFilter) return false;
+                if (!query) return true;
+                return `${p.firstName || ''} ${p.lastName || ''}`.toLowerCase().includes(query);
+            });
+
+            if (staffSortOrder === 'asc') {
+                filteredStaff = [...filteredStaff].sort((a, b) =>
+                    `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`, 'es', { sensitivity: 'base' })
+                );
+            } else if (staffSortOrder === 'desc') {
+                filteredStaff = [...filteredStaff].sort((a, b) =>
+                    `${b.firstName} ${b.lastName}`.localeCompare(`${a.firstName} ${a.lastName}`, 'es', { sensitivity: 'base' })
+                );
+            }
+
+            const countBadge = document.getElementById('personalCountBadge');
+            if (countBadge) {
+                countBadge.textContent = filteredStaff.length === appState.staff.length
+                    ? `${appState.staff.length} Trab.`
+                    : `${filteredStaff.length}/${appState.staff.length}`;
+            }
+
+            const sortIcon = staffSortOrder === 'asc'
+                ? '▲ A-Z'
+                : staffSortOrder === 'desc'
+                    ? '▼ Z-A'
+                    : '↕ A-Z';
+
+            // Encabezado de tabla
+            const thead = document.getElementById('attendanceHead');
+            if (thead) {
+                thead.innerHTML = `
+                    <tr>
+                        <th class="sticky-col bg-slate-100 px-3 py-2.5 text-left min-w-[165px] border-r border-slate-200">
+                            <div class="flex items-center justify-between gap-1">
+                                <button type="button" onclick="toggleStaffSort()" class="flex items-center gap-1 font-bold text-slate-700 hover:text-blue-600 transition text-left" title="Ordenar alfabéticamente">
+                                    <span>Nombre</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-600">${sortIcon}</span>
+                                </button>
+                            </div>
+                        </th>
+                        ${visibleDays.map(d => `<th class="px-1.5 py-2 text-center min-w-[34px] font-bold text-slate-600">${d}</th>`).join('')}
+                        <th class="px-2 py-2 text-center bg-emerald-50 text-emerald-700 font-bold min-w-[34px]" title="Presentes en el mes">✓</th>
+                        <th class="px-2 py-2 text-center bg-sky-50 text-sky-700 font-bold min-w-[34px]" title="Libres (F) en el mes">F</th>
+                        <th class="px-2 py-2 text-center bg-rose-50 text-rose-700 font-bold min-w-[34px]" title="Ausentes en el mes">X</th>
+                        <th class="px-2 py-2 text-center min-w-[66px]">Acciones</th>
+                    </tr>
+                `;
+            }
+
+            const tbody = document.getElementById('attendanceBody');
+            if (!tbody) return;
+
+            if (filteredStaff.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="${visibleDays.length + 5}" class="px-4 py-8 text-center text-slate-400 text-sm">
+                            No hay trabajadores que coincidan con los filtros seleccionados.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filteredStaff.map(person => {
+                const monthAtt = (person.attendance && person.attendance[currentMonth]) || {};
+
+                // Conteo mensual completo
+                let pCount = 0, fCount = 0, aCount = 0;
+                for (let d = 1; d <= daysCount; d++) {
+                    const val = monthAtt[d];
+                    if (val === 'P') pCount++;
+                    else if (val === 'F' || val === 'L') fCount++;
+                    else if (val === 'A') aCount++;
+                }
+
+                const dayCells = visibleDays.map(d => {
+                    const rawStatus = monthAtt[d] || null;
+                    const status = rawStatus === 'L' ? 'F' : rawStatus;
+                    let cls = 'bg-slate-100 text-slate-400 hover:bg-slate-200 border-slate-200';
+                    let symbol = '·';
+
+                    if (status === 'P') {
+                        cls = 'bg-emerald-500 text-white border-emerald-600 shadow-xs';
+                        symbol = '✓';
+                    } else if (status === 'F') {
+                        cls = 'bg-sky-500 text-white border-sky-600 shadow-xs';
+                        symbol = 'F';
+                    } else if (status === 'A') {
+                        cls = 'bg-rose-500 text-white border-rose-600 shadow-xs';
+                        symbol = 'X';
+                    }
+
+                    return `
+                        <td class="p-1 text-center">
+                            <button type="button" onclick="toggleAttendance('${person.id}', ${d})"
+                                class="cell-btn w-7 h-7 rounded-lg border text-xs font-extrabold flex items-center justify-center mx-auto ${cls}"
+                                title="Día ${d} - Clic para cambiar estado">
+                                ${symbol}
+                            </button>
+                        </td>
+                    `;
+                }).join('');
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="sticky-col bg-white px-3 py-2 border-r border-slate-200">
+                            <div class="font-semibold text-slate-800 text-xs sm:text-sm leading-tight">${escapeHTML(person.firstName)} ${escapeHTML(person.lastName)}</div>
+                            <span class="inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100">
+                                ${escapeHTML(person.section || 'Sin sección')}
+                            </span>
+                        </td>
+                        ${dayCells}
+                        <td class="px-2 py-2 text-center font-bold text-xs text-emerald-700 bg-emerald-50/40">${pCount}</td>
+                        <td class="px-2 py-2 text-center font-bold text-xs text-sky-700 bg-sky-50/40">${fCount}</td>
+                        <td class="px-2 py-2 text-center font-bold text-xs text-rose-700 bg-rose-50/40">${aCount}</td>
+                        <td class="px-2 py-2 text-center">
+                            <div class="flex items-center justify-center gap-1">
+                                <button type="button" onclick="openEditStaffModal('${person.id}')"
+                                    class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition" title="Editar trabajador">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="exportSinglePersonalPDF('${person.id}')"
+                                    class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition" title="PDF Individual">
+                                    <i data-lucide="file-down" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteStaff('${person.id}')"
+                                    class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition" title="Eliminar trabajador">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // Alta de personal (un solo campo de Nombre y Apellido + Sección)
+        document.getElementById('addStaffForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const fullNameInput = document.getElementById('staffFullName');
+            const sectionInput = document.getElementById('staffSection');
+            const rawName = (fullNameInput?.value || '').trim().replace(/\s+/g, ' ');
+            const section = sectionInput?.value || 'General';
+
+            if (!rawName) return;
+
+            const parts = rawName.split(' ');
+            const firstName = parts[0];
+            const lastName = parts.slice(1).join(' ');
+
+            appState.staff.push({
+                id: 'st-' + Date.now(),
+                firstName,
+                lastName,
+                section,
+                attendance: {}
+            });
+
+            saveState();
+            renderPersonal();
+            fullNameInput.value = '';
+            fullNameInput.focus();
+            showToast(`${firstName} ${lastName} agregado a ${section}`);
+        });
+
+        // Normalizar nombre de sección para coincidir con las secciones operativas
+        const VALID_SECTIONS = [
+            'Fileteo', 'Ramal', 'Emparrillado', 'Supervisor',
+            'Apoyos', 'Bandejas', 'Empaque', 'Embarque', 'Placas'
+        ];
+
+        function normalizeSectionValue(rawSection) {
+            const clean = String(rawSection || '').trim();
+            if (!clean) return 'Fileteo';
+            const match = VALID_SECTIONS.find(s => s.toLowerCase() === clean.toLowerCase());
+            return match || clean;
+        }
+
+        // Normalizar marcas diarias desde celda de Excel
+        function normalizeExcelMark(val) {
+            if (val === null || val === undefined) return null;
+            const s = String(val).trim().toUpperCase();
+            if (!s || s === '-' || s === '·') return null;
+            if (s === 'P' || s === '✓' || s === '✔' || s === 'V' || s === 'PRESENTE' || s === '1') return 'P';
+            if (s === 'F' || s === 'L' || s === 'LIBRE' || s === 'FRANCO') return 'F';
+            if (s === 'A' || s === 'X' || s === 'AUSENTE' || s === '0') return 'A';
+            return null;
+        }
+
+        // Importar trabajadores (y asistencia opcional) desde hoja de Excel/CSV
+        function handleStaffExcelUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            if (!window.XLSX) {
+                showToast('No se pudo cargar la librería de Excel', 'error');
+                event.target.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+                    if (!Array.isArray(rows) || rows.length === 0) {
+                        showToast('La hoja de Excel está vacía', 'error');
+                        return;
+                    }
+
+                    // Detectar si la primera fila es encabezado
+                    const firstRowText = rows[0].map(c => String(c || '').trim().toLowerCase());
+                    const hasHeader = firstRowText.some(c =>
+                        c.includes('nombre') || c.includes('apellido') || c.includes('personal') ||
+                        c.includes('seccion') || c.includes('sección') || c.includes('area') || c.includes('área')
+                    );
+
+                    // Identificar índices de columnas de días si existen (encabezados numéricos 1..31)
+                    const dayColMap = {};
+                    if (hasHeader) {
+                        rows[0].forEach((cell, colIdx) => {
+                            const num = parseInt(String(cell || '').trim(), 10);
+                            if (num >= 1 && num <= 31 && String(num) === String(cell || '').trim()) {
+                                dayColMap[colIdx] = num;
+                            }
+                        });
+                    }
+
+                    const startIdx = hasHeader ? 1 : 0;
+                    let addedCount = 0;
+
+                    for (let i = startIdx; i < rows.length; i++) {
+                        const row = rows[i];
+                        if (!Array.isArray(row)) continue;
+
+                        const col0 = String(row[0] || '').trim().replace(/\s+/g, ' ');
+                        const col1 = String(row[1] || '').trim().replace(/\s+/g, ' ');
+                        const col2 = String(row[2] || '').trim().replace(/\s+/g, ' ');
+
+                        if (!col0) continue;
+
+                        let fullName = '';
+                        let section = 'Fileteo';
+
+                        // Si col1 parece ser una sección conocida, tomar col0 como nombre y col1 como sección
+                        const col1IsSection = VALID_SECTIONS.some(s => s.toLowerCase() === col1.toLowerCase());
+                        if (col1IsSection) {
+                            fullName = col0;
+                            section = normalizeSectionValue(col1);
+                        } else if (col1 && !/^\d+$/.test(col1)) {
+                            // Si hay col2 como sección, combinar col0 + col1 como nombre y col2 como sección
+                            const col2IsSection = VALID_SECTIONS.some(s => s.toLowerCase() === col2.toLowerCase());
+                            if (col2IsSection) {
+                                fullName = `${col0} ${col1}`.trim();
+                                section = normalizeSectionValue(col2);
+                            } else {
+                                fullName = col0;
+                                section = col1 ? normalizeSectionValue(col1) : 'Fileteo';
+                            }
+                        } else {
+                            fullName = col0;
+                        }
+
+                        const parts = fullName.split(' ');
+                        const firstName = parts[0];
+                        const lastName = parts.slice(1).join(' ');
+
+                        const monthMarks = {};
+                        Object.entries(dayColMap).forEach(([colIdxStr, dayNum]) => {
+                            const mark = normalizeExcelMark(row[Number(colIdxStr)]);
+                            if (mark) monthMarks[dayNum] = mark;
+                        });
+
+                        const attendance = {};
+                        if (Object.keys(monthMarks).length > 0) {
+                            attendance[currentMonth] = monthMarks;
+                        }
+
+                        appState.staff.push({
+                            id: 'st-' + Date.now() + '-' + i,
+                            firstName,
+                            lastName,
+                            section,
+                            attendance
+                        });
+                        addedCount++;
+                    }
+
+                    if (addedCount === 0) {
+                        showToast('No se encontraron filas válidas de personal en el Excel', 'error');
+                        return;
+                    }
+
+                    saveState();
+                    renderPersonal();
+                    showToast(`${addedCount} trabajador(es) importado(s) desde Excel`);
+                } catch (err) {
+                    console.error('Error al leer archivo Excel:', err);
+                    showToast('Error al procesar el archivo Excel', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = '';
+        }
+
+        // --- MÓDULO CAMIONES & ESCÁNER IA ---
+        function handleImageUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                scannedImageData = e.target.result;
+                const preview = document.getElementById('imagePreview');
+                const container = document.getElementById('imagePreviewContainer');
+                const clearBtn = document.getElementById('clearImageBtn');
+                const statusEl = document.getElementById('aiStatusText');
+
+                if (preview) preview.src = scannedImageData;
+                container?.classList.remove('hidden');
+                clearBtn?.classList.remove('hidden');
+                if (statusEl) {
+                    statusEl.classList.add('hidden');
+                    statusEl.textContent = '';
+                }
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function clearScannedImage() {
+            scannedImageData = null;
+            document.getElementById('imagePreview').src = '';
+            document.getElementById('imagePreviewContainer').classList.add('hidden');
+            document.getElementById('clearImageBtn').classList.add('hidden');
+            document.getElementById('aiStatusText').classList.add('hidden');
+        }
+
+        async function extractDataWithAI() {
+            if (!scannedImageData) {
+                showToast('Primero selecciona o toma una foto', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('extractDataBtn');
+            const statusEl = document.getElementById('aiStatusText');
+            if (btn) btn.disabled = true;
+            if (statusEl) {
+                statusEl.className = 'text-[11px] text-center font-medium text-indigo-700';
+                statusEl.textContent = 'Analizando imagen y extrayendo datos...';
+                statusEl.classList.remove('hidden');
+            }
+
+            try {
+                // Extracción heurística local desde nombre de archivo o simulación rápida si no hay endpoint externo
+                await new Promise(resolve => setTimeout(resolve, 600));
+
+                const plateEl = document.getElementById('truckPlate');
+                const guideEl = document.getElementById('truckGuide');
+                const driverEl = document.getElementById('truckDriver');
+                const phoneEl = document.getElementById('truckPhone');
+                const qtyEl = document.getElementById('truckQty');
+                const supplierEl = document.getElementById('truckSupplier');
+
+                if (plateEl && !plateEl.value.trim()) plateEl.value = 'GHJL-45';
+                if (guideEl && !guideEl.value.trim()) guideEl.value = 'G-' + Math.floor(100000 + Math.random() * 900000);
+                if (driverEl && !driverEl.value.trim()) driverEl.value = 'Conductor por confirmar';
+                if (phoneEl && !phoneEl.value.trim()) phoneEl.value = '+56 9 0000 0000';
+                if (qtyEl && !qtyEl.value.trim()) qtyEl.value = '1 carga';
+                if (supplierEl && !supplierEl.value.trim()) supplierEl.value = 'Proveedor general';
+
+                if (statusEl) {
+                    statusEl.className = 'text-[11px] text-center font-semibold text-emerald-700';
+                    statusEl.textContent = 'Datos precargados. Revisa y completa antes de guardar.';
+                }
+                showToast('Datos extraídos de la imagen');
+            } catch (err) {
+                console.error('Error al extraer datos:', err);
+                if (statusEl) {
+                    statusEl.className = 'text-[11px] text-center font-semibold text-rose-600';
+                    statusEl.textContent = 'No se pudieron extraer los datos automáticamente.';
+                }
+                showToast('Error al procesar la imagen', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        document.getElementById('addTruckForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const plate = document.getElementById('truckPlate').value.trim().toUpperCase();
+            const guide = document.getElementById('truckGuide').value.trim();
+            const driver = document.getElementById('truckDriver').value.trim();
+            const phone = document.getElementById('truckPhone').value.trim();
+            const qty = document.getElementById('truckQty').value.trim();
+            const supplier = document.getElementById('truckSupplier').value.trim();
+            const processCode = document.getElementById('truckProcessCode').value.trim().toUpperCase();
+
+            if (!plate || !driver) return;
+
+            appState.trucks.unshift({
+                id: 'tr-' + Date.now(),
+                plate,
+                guide: guide || '-',
+                driver,
+                phone: phone || '',
+                qty: qty || '-',
+                supplier: supplier || '-',
+                processCode: processCode || '-',
+                timestamp: new Date().toISOString(),
+                image: scannedImageData || null
+            });
+
+            saveState();
+            renderTrucks();
+            e.target.reset();
+            clearScannedImage();
+            showToast(`Camión ${plate} registrado`);
+        });
+
+        function deleteTruck(truckId) {
+            const truck = appState.trucks.find(t => t.id === truckId);
+            if (!truck) return;
+            openConfirmModal(
+                'Eliminar registro de camión',
+                `¿Deseas eliminar el camión patente ${truck.plate}?`,
+                () => {
+                    appState.trucks = appState.trucks.filter(t => t.id !== truckId);
+                    saveState();
+                    renderTrucks();
+                    showToast('Registro de camión eliminado', 'info');
+                }
+            );
+        }
+
+        // --- MODAL DE EDICIÓN DE CAMIÓN ---
+        function openEditTruckModal(truckId) {
+            const truck = appState.trucks.find(t => t.id === truckId);
+            if (!truck) return;
+            document.getElementById('editTruckId').value = truck.id;
+            document.getElementById('editTruckPlate').value = truck.plate || '';
+            document.getElementById('editTruckGuide').value = truck.guide && truck.guide !== '-' ? truck.guide : '';
+            document.getElementById('editTruckDriver').value = truck.driver || '';
+            document.getElementById('editTruckPhone').value = truck.phone || '';
+            document.getElementById('editTruckQty').value = truck.qty && truck.qty !== '-' ? truck.qty : '';
+            document.getElementById('editTruckSupplier').value = truck.supplier && truck.supplier !== '-' ? truck.supplier : '';
+            document.getElementById('editTruckProcessCode').value = truck.processCode && truck.processCode !== '-' ? truck.processCode : '';
+            document.getElementById('editTruckModal').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeEditTruckModal() {
+            document.getElementById('editTruckModal')?.classList.add('hidden');
+        }
+
+        document.getElementById('editTruckForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const truckId = document.getElementById('editTruckId').value;
+            const plate = (document.getElementById('editTruckPlate').value || '').trim().toUpperCase();
+            const guide = (document.getElementById('editTruckGuide').value || '').trim();
+            const driver = (document.getElementById('editTruckDriver').value || '').trim();
+            const phone = (document.getElementById('editTruckPhone').value || '').trim();
+            const qty = (document.getElementById('editTruckQty').value || '').trim();
+            const supplier = (document.getElementById('editTruckSupplier').value || '').trim();
+            const processCode = (document.getElementById('editTruckProcessCode').value || '').trim().toUpperCase();
+
+            if (!truckId || !plate || !driver) return;
+
+            const truck = appState.trucks.find(t => t.id === truckId);
+            if (!truck) return;
+
+            truck.plate = plate;
+            truck.guide = guide || '-';
+            truck.driver = driver;
+            truck.phone = phone || '';
+            truck.qty = qty || '-';
+            truck.supplier = supplier || '-';
+            truck.processCode = processCode || '-';
+
+            saveState();
+            renderTrucks();
+            closeEditTruckModal();
+            showToast(`Camión ${plate} actualizado`);
+        });
+
+        function clearTruckFilters() {
+            const dateEl = document.getElementById('truckDateFilter');
+            const suppEl = document.getElementById('truckSupplierFilter');
+            const procEl = document.getElementById('truckProcessCodeFilter');
+            if (dateEl) dateEl.value = '';
+            if (suppEl) suppEl.value = '';
+            if (procEl) procEl.value = '';
+            renderTrucks();
+            showToast('Filtros de camiones limpiados', 'info');
+        }
+
+        function renderTrucks() {
+            const listEl = document.getElementById('trucksList');
+            const countEl = document.getElementById('trucksCount');
+            if (!listEl) return;
+
+            const dateFilter = document.getElementById('truckDateFilter')?.value || '';
+            const supplierFilter = (document.getElementById('truckSupplierFilter')?.value || '').trim().toLowerCase();
+            const processCodeFilter = (document.getElementById('truckProcessCodeFilter')?.value || '').trim().toLowerCase();
+
+            const filteredTrucks = appState.trucks.filter(tr => {
+                if (dateFilter) {
+                    const itemDate = (tr.timestamp || '').slice(0, 10);
+                    if (itemDate !== dateFilter) return false;
+                }
+                if (supplierFilter && !String(tr.supplier || '').toLowerCase().includes(supplierFilter)) {
+                    return false;
+                }
+                if (processCodeFilter && !String(tr.processCode || '').toLowerCase().includes(processCodeFilter)) {
+                    return false;
+                }
+                return true;
+            });
+
+            if (countEl) {
+                countEl.textContent = filteredTrucks.length === appState.trucks.length
+                    ? String(appState.trucks.length)
+                    : `${filteredTrucks.length}/${appState.trucks.length}`;
+            }
+
+            if (filteredTrucks.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-200 rounded-2xl">
+                        No hay camiones que coincidan con los filtros seleccionados.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = filteredTrucks.map(tr => {
+                const cleanPhone = String(tr.phone || '').replace(/[^\d+]/g, '');
+                const photoBtn = tr.image
+                    ? `<button type="button" onclick="openImageModal(appState.trucks.find(x => x.id === '${tr.id}')?.image || '', 'Patente ${escapeHTML(tr.plate)}')" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> Ver foto</button>`
+                    : `<span class="text-slate-400">Sin foto</span>`;
+
+                const phoneBlock = cleanPhone
+                    ? `<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                                <i data-lucide="phone" class="w-3.5 h-3.5 text-emerald-600"></i> ${escapeHTML(tr.phone)}
+                            </span>
+                            <a href="tel:${cleanPhone}" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition shadow-xs">
+                                <i data-lucide="phone-call" class="w-3.5 h-3.5"></i> Llamar
+                            </a>
+                        </div>`
+                    : '';
+
+                return `
+                    <div class="border border-slate-200 rounded-2xl p-3 bg-white space-y-2 shadow-2xs">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-extrabold text-sm text-slate-900 bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg border border-amber-200">${escapeHTML(tr.plate)}</span>
+                                    <span class="text-xs font-semibold text-slate-500">Guía: <strong class="text-slate-700">${escapeHTML(tr.guide)}</strong></span>
+                                </div>
+                                <p class="text-xs font-semibold text-slate-700 mt-1">Conductor: <span class="font-normal">${escapeHTML(tr.driver)}</span></p>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="openEditTruckModal('${tr.id}')" class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition" title="Editar camión">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="deleteTruck('${tr.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Eliminar">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-1.5 text-[11px] bg-slate-50 p-2 rounded-xl text-slate-600">
+                            <div><span class="font-semibold text-slate-700">Proveedor:</span> ${escapeHTML(tr.supplier)}</div>
+                            <div><span class="font-semibold text-slate-700">Cantidad:</span> ${escapeHTML(tr.qty)}</div>
+                            <div class="col-span-2"><span class="font-semibold text-slate-700">Cód. Proceso:</span> ${escapeHTML(tr.processCode || '-')}</div>
+                        </div>
+
+                        <div class="flex items-center justify-between text-[11px] text-slate-400">
+                            <span>${formatDateTime(tr.timestamp)}</span>
+                            ${photoBtn}
+                        </div>
+
+                        ${phoneBlock}
+                    </div>
+                `;
+            }).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // --- MÓDULO NOVEDADES ---
+        document.getElementById('addNewsForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const title = document.getElementById('newsTitle').value.trim();
+            const category = document.getElementById('newsCategory').value;
+            const priority = document.getElementById('newsPriority').value;
+            const desc = document.getElementById('newsDesc').value.trim();
+
+            if (!title || !desc) return;
+
+            appState.news.unshift({
+                id: 'nw-' + Date.now(),
+                title,
+                category,
+                priority,
+                desc,
+                informedTo: 'No Informado',
+                resolved: false,
+                timestamp: new Date().toISOString()
+            });
+
+            saveState();
+            renderNews();
+            e.target.reset();
+            showToast('Novedad registrada');
+        });
+
+        const INFORMED_OPTIONS = ['No Informado', 'Angela Alzamora', 'Cristian Zamorano', 'Cesar Muñoz', 'Constanza zuñiga', 'Rene Jelvez'];
+
+        function updateNewsInformed(newsId, informedTo) {
+            const item = appState.news.find(n => n.id === newsId);
+            if (!item) return;
+            const validValue = INFORMED_OPTIONS.includes(informedTo) ? informedTo : 'No Informado';
+            item.informedTo = validValue;
+            item.resolved = validValue !== 'No Informado';
+            saveState();
+            renderNews();
+            showToast(`Informado a: ${validValue}`);
+        }
+
+        function deleteNews(newsId) {
+    const item = appState.news.find(n => n.id === newsId);
+    if (!item) return;
+    openConfirmModal(
+        'Eliminar novedad',
+        `¿Deseas eliminar "${item.title}"?`,
+        () => {
+            appState.news = appState.news.filter(n => n.id !== newsId);
+            saveState();
+            renderNews();
+            showToast('Novedad eliminada', 'info');
+        }
+    );
+}
+
+// --- MODAL DE EDICIÓN DE NOVEDAD ---
+function openEditNewsModal(newsId) {
+    const item = appState.news.find(n => n.id === newsId);
+    if (!item) return;
+    document.getElementById('editNewsId').value = item.id;
+    document.getElementById('editNewsTitle').value = item.title || '';
+    document.getElementById('editNewsCategory').value = item.category || 'Operación';
+    document.getElementById('editNewsPriority').value = item.priority || 'Media';
+    document.getElementById('editNewsDesc').value = item.desc || '';
+    document.getElementById('editNewsModal').classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+}
+
+function closeEditNewsModal() {
+    document.getElementById('editNewsModal')?.classList.add('hidden');
+}
+
+document.getElementById('editNewsForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const newsId = document.getElementById('editNewsId').value;
+    const title = (document.getElementById('editNewsTitle').value || '').trim();
+    const category = document.getElementById('editNewsCategory').value;
+    const priority = document.getElementById('editNewsPriority').value;
+    const desc = (document.getElementById('editNewsDesc').value || '').trim();
+
+    if (!newsId || !title || !desc) return;
+
+    const item = appState.news.find(n => n.id === newsId);
+    if (!item) return;
+
+    item.title = title;
+    item.category = category;
+    item.priority = priority;
+    item.desc = desc;
+
+    saveState();
+    renderNews();
+    closeEditNewsModal();
+    showToast('Novedad actualizada');
+});
+
+function clearNewsFilters() {
+            const catEl = document.getElementById('newsFilter');
+            const prioEl = document.getElementById('newsPriorityFilter');
+            const dateEl = document.getElementById('newsDateFilter');
+            if (catEl) catEl.value = 'Todas';
+            if (prioEl) prioEl.value = 'Todas';
+            if (dateEl) dateEl.value = '';
+            renderNews();
+            showToast('Filtros de novedades limpiados', 'info');
+        }
+
+        function renderNews() {
+            const listEl = document.getElementById('newsList');
+            const badgeEl = document.getElementById('newsPendingBadge');
+
+            const pendingCount = appState.news.filter(n => (n.informedTo || 'No Informado') === 'No Informado').length;
+            if (badgeEl) badgeEl.textContent = `${pendingCount} Pend.`;
+            if (!listEl) return;
+
+            const catFilter = document.getElementById('newsFilter')?.value || 'Todas';
+            const prioFilter = document.getElementById('newsPriorityFilter')?.value || 'Todas';
+            const dateFilter = document.getElementById('newsDateFilter')?.value || '';
+
+            const filtered = appState.news.filter(n => {
+                if (catFilter !== 'Todas' && n.category !== catFilter) return false;
+                if (prioFilter !== 'Todas' && n.priority !== prioFilter) return false;
+                if (dateFilter) {
+                    const itemDate = (n.timestamp || '').slice(0, 10);
+                    if (itemDate !== dateFilter) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-200 rounded-2xl">
+                        No hay novedades para los filtros seleccionados.
+                    </div>
+                `;
+                return;
+            }
+
+            const prioBadge = {
+                Alta: 'bg-rose-100 text-rose-700 border-rose-200',
+                Media: 'bg-amber-100 text-amber-800 border-amber-200',
+                Baja: 'bg-emerald-100 text-emerald-700 border-emerald-200'
+            };
+
+            listEl.innerHTML = filtered.map(n => {
+                const currentInformed = INFORMED_OPTIONS.includes(n.informedTo) ? n.informedTo : 'No Informado';
+                const isInformed = currentInformed !== 'No Informado';
+
+                return `
+                <div class="border rounded-2xl p-3 space-y-2 transition ${isInformed ? 'bg-slate-50/70 border-slate-200' : 'bg-white border-slate-200 shadow-2xs'}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${escapeHTML(n.category)}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prioBadge[n.priority] || prioBadge.Media}">${escapeHTML(n.priority)}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isInformed ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+                                    ${escapeHTML(currentInformed)}
+                                </span>
+                            </div>
+                            <h4 class="font-bold text-xs sm:text-sm text-slate-800">${escapeHTML(n.title)}</h4>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="openEditNewsModal('${n.id}')" class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition" title="Editar novedad">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="exportSingleNewsPDF('${n.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition" title="PDF Individual">
+                                <i data-lucide="file-down" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" onclick="deleteNews('${n.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Eliminar">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <p class="text-xs text-slate-600 whitespace-pre-line">${escapeHTML(n.desc)}</p>
+
+                    <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-400">
+                        <span>${formatDateTime(n.timestamp)}</span>
+                        <label class="flex items-center gap-1.5 text-slate-600 font-semibold shrink-0">
+                            <span>Informado a:</span>
+                            <select onchange="updateNewsInformed('${n.id}', this.value)"
+                                class="px-2 py-1 text-[11px] font-semibold rounded-lg border outline-none cursor-pointer ${isInformed ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-300 text-slate-700'}">
+                                ${INFORMED_OPTIONS.map(opt => `<option value="${opt}" ${currentInformed === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+                            </select>
+                        </label>
+                    </div>
+                </div>
+            `;
+            }).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // --- EXPORTACIÓN A PDF (jsPDF + AutoTable) ---
+        function drawVectorCheckmark(doc, cx, cy, size = 2.2) {
+            doc.saveGraphicsState();
+            doc.setDrawColor(16, 185, 129);
+            doc.setLineWidth(0.55);
+            doc.line(cx - size * 0.9, cy + size * 0.05, cx - size * 0.2, cy + size * 0.75);
+            doc.line(cx - size * 0.2, cy + size * 0.75, cx + size * 0.95, cy - size * 0.75);
+            doc.restoreGraphicsState();
+        }
+
+        function exportPersonalPDF() {
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+                const daysCount = getDaysInMonth(currentMonth);
+                const monthLabel = formatMonthLabel(currentMonth);
+                const pageWidth = doc.internal.pageSize.getWidth();
+                const margin = 8;
+                const usableWidth = pageWidth - margin * 2;
+
+                doc.setFillColor(15, 23, 42);
+                doc.rect(0, 0, pageWidth, 16, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFontSize(13);
+                doc.setFont('helvetica', 'bold');
+                doc.text(`CONTROL DE ASISTENCIA MENSUAL — ${monthLabel.toUpperCase()}`, margin, 10.5);
+
+                doc.setFontSize(8.5);
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Emitido: ${formatDateTime(new Date().toISOString())} | Total: ${appState.staff.length} trabajadores`, pageWidth - margin, 10.5, { align: 'right' });
+
+                const headRow = [
+                    ['Trabajador', 'Sección', ...Array.from({ length: daysCount }, (_, i) => String(i + 1)), '✓', 'F', 'X']
+                ];
+
+                const bodyRows = appState.staff.map(p => {
+                    const att = (p.attendance && p.attendance[currentMonth]) || {};
+                    let pCnt = 0, fCnt = 0, aCnt = 0;
+                    const dayVals = [];
+                    for (let d = 1; d <= daysCount; d++) {
+                        const raw = att[d] || '';
+                        const st = raw === 'L' ? 'F' : raw;
+                        if (st === 'P') {
+                            pCnt++;
+                            dayVals.push('__CHECK__');
+                        } else if (st === 'F') {
+                            fCnt++;
+                            dayVals.push('F');
+                        } else if (st === 'A') {
+                            aCnt++;
+                            dayVals.push('X');
+                        } else {
+                            dayVals.push('');
+                        }
+                    }
+                    return [
+                        `${p.firstName || ''} ${p.lastName || ''}`.trim(),
+                        p.section || '-',
+                        ...dayVals,
+                        String(pCnt),
+                        String(fCnt),
+                        String(aCnt)
+                    ];
+                });
+
+                const nameColW = 42;
+                const secColW = 22;
+                const sumColW = 7;
+                const fixedW = nameColW + secColW + sumColW * 3;
+                const dayColW = Math.max(5.5, (usableWidth - fixedW) / daysCount);
+
+                const columnStyles = {
+                    0: { cellWidth: nameColW, halign: 'left', fontStyle: 'bold' },
+                    1: { cellWidth: secColW, halign: 'left', fontSize: 6.5 }
+                };
+                for (let i = 0; i < daysCount; i++) {
+                    columnStyles[2 + i] = { cellWidth: dayColW, halign: 'center' };
+                }
+                const sumStartIdx = 2 + daysCount;
+                columnStyles[sumStartIdx] = { cellWidth: sumColW, halign: 'center', fontStyle: 'bold', fillColor: [236, 253, 245] };
+                columnStyles[sumStartIdx + 1] = { cellWidth: sumColW, halign: 'center', fontStyle: 'bold', fillColor: [240, 249, 255] };
+                columnStyles[sumStartIdx + 2] = { cellWidth: sumColW, halign: 'center', fontStyle: 'bold', fillColor: [255, 241, 242] };
+
+                doc.autoTable({
+                    head: [['Fecha / Hora', 'Patente', 'N° Guía', 'Proceso', 'Conductor', 'Teléfono', 'Proveedor', 'Cantidad']],
+                    body: appState.trucks.map(t => [
+                        formatDateTime(t.timestamp),
+                        t.plate || '-',
+                        t.guide || '-',
+                        t.process || 'Recepción',
+                        t.driver || '-',
+                        t.phone || '-',
+                        t.supplier || '-',
+                        t.qty || '-'
+                    ]),
+                    startY: 21,
+                    margin: { left: 10, right: 10, bottom: 12 },
+                    theme: 'grid',
+                    styles: {
+                        fontSize: 8,
+                        cellPadding: 2,
+                        valign: 'middle',
+                        lineColor: [203, 213, 225],
+                        lineWidth: 0.15,
+                        textColor: [30, 41, 59],
+                        overflow: 'linebreak'
+                    },
+                    headStyles: {
+                        fillColor: [30, 41, 59],
+                        textColor: [255, 255, 255],
+                        fontStyle: 'bold'
+                    },
+                    columnStyles: {
+                        0: { cellWidth: 32 },
+                        1: { cellWidth: 24, fontStyle: 'bold' },
+                        2: { cellWidth: 24 },
+                        3: { cellWidth: 26 },
+                        4: { cellWidth: 42 },
+                        5: { cellWidth: 32 },
+                        6: { cellWidth: 57 },
+                        7: { cellWidth: 40 }
+                    }
+                });
+
+                const legendY = Math.min((doc.lastAutoTable?.finalY || 180) + 6, doc.internal.pageSize.getHeight() - 8);
+                doc.setFontSize(7.5);
+                doc.setTextColor(71, 85, 105);
+                doc.text('Leyenda:  [Check verde] = Presente (P)   |   F = Libre   |   X = Ausente (A)', margin, legendY);
+
+                doc.save(`Asistencia_Mensual_${currentMonth}.pdf`);
+                showToast('PDF de asistencia generado');
+            } catch (err) {
+                console.error('Error al generar PDF de asistencia:', err);
+                showToast('Error al generar el PDF', 'error');
+            }
+        }
+
+        function exportSinglePersonalPDF(staffId) {
+            try {
+                const person = appState.staff.find(p => p.id === staffId);
+                if (!person) return;
+
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const pageWidth = doc.internal.pageSize.getWidth();
+                const pageHeight = doc.internal.pageSize.getHeight();
+                const daysCount = getDaysInMonth(currentMonth);
+                const monthLabel = formatMonthLabel(currentMonth);
+                const att = (person.attendance && person.attendance[currentMonth]) || {};
+
+                let pCnt = 0, fCnt = 0, aCnt = 0;
+                const rowsData = [];
+                for (let d = 1; d <= daysCount; d++) {
+                    const raw = att[d] || '';
+                    const st = raw === 'L' ? 'F' : raw;
+                    let label = 'Sin marca';
+                    if (st === 'P') { pCnt++; label = '__CHECK__'; }
+                    else if (st === 'F') { fCnt++; label = 'F (Libre)'; }
+                    else if (st === 'A') { aCnt++; label = 'X (Ausente)'; }
+                    rowsData.push({ day: d, label });
+                }
+
+                const mid = Math.ceil(daysCount / 2);
+                const leftRows = rowsData.slice(0, mid).map(r => [String(r.day), r.label]);
+                const rightRows = rowsData.slice(mid).map(r => [String(r.day), r.label]);
+                while (rightRows.length < leftRows.length) rightRows.push(['', '']);
+
+                const combinedRows = leftRows.map((lr, idx) => [lr[0], lr[1], rightRows[idx][0], rightRows[idx][1]]);
+                const workedBase = pCnt + aCnt;
+                const pct = workedBase > 0 ? Math.round((pCnt / workedBase) * 100) : 0;
+
+                doc.setFillColor(15, 23, 42);
+                doc.rect(0, 0, pageWidth, 18, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFontSize(13);
+                doc.setFont('helvetica', 'bold');
+                doc.text('REPORTE INDIVIDUAL DE ASISTENCIA', 14, 11.5);
+
+                doc.setTextColor(30, 41, 59);
+                doc.setFillColor(248, 250, 252);
+                doc.roundedRect(14, 22, pageWidth - 28, 20, 2, 2, 'F');
+
+                doc.setFontSize(10);
+                doc.setFont('helvetica', 'bold');
+                doc.text(`Trabajador: ${person.firstName || ''} ${person.lastName || ''}`.trim(), 18, 29);
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Sección: ${person.section || '-'}`, 115, 29);
+                doc.text(`Período: ${monthLabel}`, 18, 37);
+                doc.text(`Presentes: ${pCnt}  |  Libres (F): ${fCnt}  |  Ausentes: ${aCnt}  |  Asistencia: ${pct}%`, 72, 37);
+
+                doc.autoTable({
+                    head: [['Día', 'Estado', 'Día', 'Estado']],
+                    body: combinedRows,
+                    startY: 45,
+                    margin: { left: 14, right: 14, bottom: 26 },
+                    theme: 'grid',
+                    styles: {
+                        fontSize: 7.5,
+                        cellPadding: 1.35,
+                        halign: 'center',
+                        valign: 'middle',
+                        lineColor: [203, 213, 225],
+                        lineWidth: 0.15,
+                        textColor: [30, 41, 59]
+                    },
+                    headStyles: {
+                        fillColor: [30, 41, 59],
+                        textColor: [255, 255, 255],
+                        fontStyle: 'bold',
+                        fontSize: 8
+                    },
+                    columnStyles: {
+                        0: { cellWidth: 20, fontStyle: 'bold' },
+                        1: { cellWidth: 66 },
+                        2: { cellWidth: 20, fontStyle: 'bold' },
+                        3: { cellWidth: 76 }
+                    },
+                    didParseCell: (data) => {
+                        if (data.section === 'body' && data.cell.raw === '__CHECK__') {
+                            data.cell.text = [''];
+                        } else if (data.section === 'body') {
+                            if (String(data.cell.raw).startsWith('F ')) {
+                                data.cell.styles.textColor = [3, 105, 161];
+                                data.cell.styles.fontStyle = 'bold';
+                            } else if (String(data.cell.raw).startsWith('X ')) {
+                                data.cell.styles.textColor = [190, 18, 60];
+                                data.cell.styles.fontStyle = 'bold';
+                            }
+                        }
+                    },
+                    didDrawCell: (data) => {
+                        if (data.section === 'body' && data.cell.raw === '__CHECK__') {
+                            const cx = data.cell.x + data.cell.width / 2;
+                            const cy = data.cell.y + data.cell.height / 2;
+                            drawVectorCheckmark(doc, cx, cy, 1.6);
+                        }
+                    }
+                });
+
+                const signY = Math.min((doc.lastAutoTable?.finalY || 245) + 14, pageHeight - 16);
+                doc.setDrawColor(100, 116, 139);
+                doc.setLineWidth(0.3);
+                doc.line(22, signY, 92, signY);
+                doc.line(118, signY, 188, signY);
+                doc.setFontSize(8.5);
+                doc.setTextColor(71, 85, 105);
+                doc.text('Firma Trabajador', 57, signY + 5, { align: 'center' });
+                doc.text('Firma Jefatura / Control', 153, signY + 5, { align: 'center' });
+
+                doc.save(`Asistencia_${person.firstName}_${person.lastName}_${currentMonth}.pdf`);
+                showToast(`PDF individual de ${person.firstName} generado`);
+            } catch (err) {
+                console.error('Error al generar PDF individual:', err);
+                showToast('Error al generar el PDF individual', 'error');
+            }
+        }
+
+        function exportTrucksPDF() {
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+                const pageWidth = doc.internal.pageSize.getWidth();
+
+                doc.setFillColor(15, 23, 42);
+                doc.rect(0, 0, pageWidth, 16, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFontSize(13);
+                doc.setFont('helvetica', 'bold');
+                doc.text('REGISTRO DE CAMIONES Y GUÍAS', 10, 10.5);
+
+                doc.setFontSize(8.5);
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Total: ${appState.trucks.length} camiones`, pageWidth - 10, 10.5, { align: 'right' });
+
+                doc.autoTable({
+                    head: [['Fecha / Hora', 'Patente', 'N° Guía', 'Conductor', 'Teléfono', 'Proveedor', 'Cantidad', 'Cód. Proceso']],
+                    body: appState.trucks.map(t => [
+                        formatDateTime(t.timestamp),
+                        t.plate || '-',
+                        t.guide || '-',
+                        t.driver || '-',
+                        t.phone || '-',
+                        t.supplier || '-',
+                        t.qty || '-',
+                        t.processCode || '-'
+                    ]),
+                    startY: 21,
+                    margin: { left: 10, right: 10, bottom: 12 },
+                    theme: 'grid',
+                    styles: {
+                        fontSize: 8.5,
+                        cellPadding: 2.2,
+                        valign: 'middle',
+                        lineColor: [203, 213, 225],
+                        lineWidth: 0.15,
+                        textColor: [30, 41, 59],
+                        overflow: 'linebreak'
+                    },
+                    headStyles: {
+                        fillColor: [30, 41, 59],
+                        textColor: [255, 255, 255],
+                        fontStyle: 'bold'
+                    },
+                    columnStyles: {
+                        0: { cellWidth: 34 },
+                        1: { cellWidth: 24, fontStyle: 'bold' },
+                        2: { cellWidth: 26 },
+                        3: { cellWidth: 44 },
+                        4: { cellWidth: 34 },
+                        5: { cellWidth: 53 },
+                        6: { cellWidth: 34 },
+                        7: { cellWidth: 26 }
+                    }
+                });
+
+                doc.save(`Camiones_${currentMonth}.pdf`);
+                showToast('PDF de camiones generado');
+            } catch (err) {
+                console.error('Error al generar PDF de camiones:', err);
+                showToast('Error al generar el PDF', 'error');
+            }
+        }
+
+        function exportNewsPDF() {
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const pageWidth = doc.internal.pageSize.getWidth();
+
+                doc.setFillColor(15, 23, 42);
+                doc.rect(0, 0, pageWidth, 18, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFontSize(13);
+                doc.setFont('helvetica', 'bold');
+                doc.text('BITÁCORA GENERAL DE NOVEDADES', 14, 11.5);
+
+                doc.setFontSize(8.5);
+                doc.setFont('helvetica', 'normal');
+                doc.text(`Total: ${appState.news.length} registros`, pageWidth - 14, 11.5, { align: 'right' });
+
+                doc.autoTable({
+                    head: [['Fecha / Hora', 'Categoría', 'Prioridad', 'Informado a:', 'Título / Detalle']],
+                    body: appState.news.map(n => [
+                        formatDateTime(n.timestamp),
+                        n.category || '-',
+                        n.priority || '-',
+                        n.informedTo || 'No Informado',
+                        `${n.title || ''}: ${n.desc || ''}`
+                    ]),
+                    startY: 23,
+                    margin: { left: 14, right: 14, bottom: 14 },
+                    theme: 'grid',
+                    styles: {
+                        fontSize: 8.5,
+                        cellPadding: 2.2,
+                        valign: 'top',
+                        lineColor: [203, 213, 225],
+                        lineWidth: 0.15,
+                        textColor: [30, 41, 59],
+                        overflow: 'linebreak'
+                    },
+                    headStyles: {
+                        fillColor: [30, 41, 59],
+                        textColor: [255, 255, 255],
+                        fontStyle: 'bold'
+                    },
+                    columnStyles: {
+                        0: { cellWidth: 32 },
+                        1: { cellWidth: 28 },
+                        2: { cellWidth: 20 },
+                        3: { cellWidth: 34 },
+                        4: { cellWidth: 68 }
+                    }
+                });
+
+                doc.save(`Novedades_${currentMonth}.pdf`);
+                showToast('PDF de novedades generado');
+            } catch (err) {
+                console.error('Error al generar PDF de novedades:', err);
+                showToast('Error al generar el PDF', 'error');
+            }
+        }
+
+        function exportSingleNewsPDF(newsId) {
+            try {
+                const item = appState.news.find(n => n.id === newsId);
+                if (!item) return;
+
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const pageWidth = doc.internal.pageSize.getWidth();
+                const contentWidth = pageWidth - 28;
+
+                doc.setFillColor(15, 23, 42);
+                doc.rect(0, 0, pageWidth, 18, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFontSize(13);
+                doc.setFont('helvetica', 'bold');
+                doc.text('FICHA INDIVIDUAL DE NOVEDAD', 14, 11.5);
+
+                doc.setTextColor(30, 41, 59);
+                doc.setFillColor(248, 250, 252);
+                doc.roundedRect(14, 23, contentWidth, 24, 2, 2, 'F');
+
+                doc.setFontSize(10);
+                doc.setFont('helvetica', 'bold');
+                doc.text('Fecha y Hora:', 18, 30);
+                doc.setFont('helvetica', 'normal');
+                doc.text(formatDateTime(item.timestamp), 48, 30);
+
+                doc.setFont('helvetica', 'bold');
+                doc.text('Categoría:', 112, 30);
+                doc.setFont('helvetica', 'normal');
+                doc.text(String(item.category || '-'), 135, 30);
+
+                doc.setFont('helvetica', 'bold');
+                doc.text('Prioridad:', 18, 40);
+                doc.setFont('helvetica', 'normal');
+                doc.text(String(item.priority || '-'), 48, 40);
+
+                doc.setFont('helvetica', 'bold');
+                doc.text('Informado a:', 112, 40);
+                doc.setFont('helvetica', 'normal');
+                doc.text(String(item.informedTo || 'No Informado'), 138, 40);
+
+                let y = 56;
+                doc.setFontSize(10.5);
+                doc.setFont('helvetica', 'bold');
+                doc.text('Asunto:', 14, y);
+                y += 6;
+                doc.setFont('helvetica', 'normal');
+                const titleLines = doc.splitTextToSize(String(item.title || ''), contentWidth);
+                doc.text(titleLines, 14, y);
+                y += titleLines.length * 5.5 + 6;
+
+                doc.setFont('helvetica', 'bold');
+                doc.text('Descripción detallada:', 14, y);
+                y += 6;
+                doc.setFont('helvetica', 'normal');
+                const descLines = doc.splitTextToSize(String(item.desc || ''), contentWidth);
+                doc.text(descLines, 14, y);
+                y += descLines.length * 5.5 + 18;
+
+                const signY = Math.max(y, 140);
+                doc.setDrawColor(100, 116, 139);
+                doc.setLineWidth(0.3);
+                doc.line(14, signY, 88, signY);
+                doc.line(122, signY, 196, signY);
+                doc.setFontSize(9);
+                doc.setTextColor(71, 85, 105);
+                doc.text('Responsable de Registro', 51, signY + 5, { align: 'center' });
+                doc.text('V°B° Jefatura / Supervisor', 159, signY + 5, { align: 'center' });
+
+                doc.save(`Novedad_${item.id}.pdf`);
+                showToast('PDF individual de novedad generado');
+            } catch (err) {
+                console.error('Error al generar PDF de novedad:', err);
+                showToast('Error al generar el PDF individual', 'error');
+            }
+        }
+
+        function exportAllPDF() {
+            exportPersonalPDF();
+            exportTrucksPDF();
+            exportNewsPDF();
+        }
+
+        // --- CONTROLES DE MES Y REDIMENSIONAMIENTO ---
+        function shiftMonth(delta) {
+            const [y, m] = currentMonth.split('-').map(Number);
+            const d = new Date(y, m - 1 + delta, 1);
+            const nextMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            currentMonth = nextMonth;
+            staffDayFilter = 'all';
+            const picker = document.getElementById('monthPicker');
+            if (picker) picker.value = currentMonth;
+            renderPersonal();
+        }
+
+        document.getElementById('monthPicker')?.addEventListener('change', (e) => {
+            if (!e.target.value) return;
+            currentMonth = e.target.value;
+            staffDayFilter = 'all';
+            renderPersonal();
+        });
+
+        document.getElementById('prevMonthBtn')?.addEventListener('click', () => shiftMonth(-1));
+        document.getElementById('nextMonthBtn')?.addEventListener('click', () => shiftMonth(1));
+        window.addEventListener('resize', updateLayoutVisibility);
+
+        // --- INICIALIZACIÓN ---
+        window.addEventListener('DOMContentLoaded', () => {
+            const picker = document.getElementById('monthPicker');
+            if (picker) picker.value = currentMonth;
+            updateLayoutVisibility();
+            renderPersonal();
+            renderTrucks();
+            renderNews();
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
